@@ -6,13 +6,13 @@ Each of them listens on port 9000.
 They have access keys and secret keys configured through Docker using environment variables (`RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY`).
 You can assume that the set of RustFS instances doesn't change in a "test scenario", though you shouldn't assume any constant number of them existing.
 
-As you're task you'll be creating a simple **stateless** distributed Object Storage Gateway, listening on HTTP port 3000.
+As your task you'll be creating a simple **stateless** distributed Object Storage Gateway, listening on HTTP port 3000.
 As its main functionality it should offer two endpoints:
 
 - **PUT** _/object/{id}_ - The request body should be used as the object body. If the file already exists, you should either overwrite it, or return an error, your choice.
 - **GET** _/object/{id}_ - Should respond with the object body, or return code 404 if it doesn't exist.
 
-When handling a get or put request, you should consistently (wrt the ID) choose one of the RustFS instances and use it to serve the request.
+When handling a `get` or `put` request, you should consistently (wrt the ID) choose one of the RustFS instances and use it to serve the request.
 You should use varying RustFS instances depending on the ID.
 
 The IDs are alphanumeric, up to 32 characters.

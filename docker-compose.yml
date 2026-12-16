@@ -31,16 +31,19 @@ services:
       - RUSTFS_ACCESS_KEY=rendezvous
       - RUSTFS_SECRET_KEY=bluegreen
 
-  gateway-container: # Here, this is where you can configure your gateway.
+  gateway-container:
     # Feel free to change configuration options of this container, like the image, or the Dockerfile itself.
     build: .
-    command: sleep 36000 # Changeme: Put in just so the container stays on after being started.
+    command: ["/usr/local/bin/homework-object-storage"]
     ports: ["3000:3000"]
     networks:
       amazin-object-storage:
         ipv4_address: 169.253.0.5
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+      # OrbStack keeps its Docker socket in ~/.orbstack/run/docker.sock instead
+      # of /var/run/docker.sock, so allow overriding the host path:
+      #   DOCKER_SOCKET="$HOME/.orbstack/run/docker.sock" docker compose up --build
+      - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
 
 networks:
   amazin-object-storage:
