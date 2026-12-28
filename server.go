@@ -3,8 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
-	"hash/fnv"
 	"io"
 	"log"
 	"net/http"
@@ -27,20 +28,13 @@ func pickServer(object string, nodes NodeMap) (NodeAccessInfo, error) {
 	var winner string
 	highest := uint64(0)
 
-	for k, _ := range nodes {
-		// FIXME: Remove log
-		log.Println(k)
-		ref := []byte(k + "/" + object)
-		hasher := fnv.New64a()
-		hasher.Write(ref)
-		score := hasher.Sum64()
+	for k := range nodes {
+		sum := sha256.Sum256([]byte(k + "/" + object))
+		score := binary.BigEndian.Uint64(sum[:8])
 
-		// If collision, we don't depend on map iteration order.
 		if score > highest || (score == highest && k > winner) {
 			highest = score
 			winner = k
-			// FIXME: Remove this log
-			log.Printf("calculated hash for %s: %d", ref, score)
 		}
 	}
 
