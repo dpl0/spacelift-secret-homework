@@ -11,12 +11,16 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
 type NodeAccessInfo struct {
-	IP        netip.Addr
-	AccessKey string
-	SecretKey string
+	IP          netip.Addr
+	Node        string
+	Credentials credentials.StaticCredentialsProvider
+	Client      *s3.Client
 }
 
 // Maps host name with node access information.
@@ -35,10 +39,12 @@ func run() error {
 		log.Printf("node %s at %s", name, info.IP)
 	}
 
+	g := &gateway{nodes: hosts}
+	ensureBucket(ctx, hosts)
+
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /object/{id}", get)
-	mux.HandleFunc("PUT /object/{id}", put)
-	http.ListenAndServe(":3000", mux)
+	mux.HandleFunc("GET /object/{id}", g.get)
+	mux.HandleFunc("PUT /object/{id}", g.put)
 	srv := &http.Server{
 		Addr:              ":3000",
 		Handler:           mux,
@@ -63,7 +69,8 @@ func run() error {
 // # Milestones
 // 1. Implement http server with REST api with GET/PUT (DONE)
 // 2. Docker node discovery! (DONE)
-// 3. Proxy queries to the nodes when storing new objects, and updating hashmap.
+// 3. Set up S3 clients for RustFS (DONE)
+// 4. Proxy queries to the nodes when storing new objects, and updating hashmap.
 //
 // # Extra Effort milestones (nice to have)
 // - Streaming objects as chunks (they might be too big).

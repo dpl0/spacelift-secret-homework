@@ -5,10 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/netip"
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 )
@@ -31,9 +35,8 @@ func findHostname(names []string) (string, error) {
 	return "", errNoHostname
 }
 
-func getNodeInfo(ctx context.Context, apiClient *client.Client, ctr container.Summary) (string, NodeAccessInfo, error) {
-	info := NodeAccessInfo{}
-	hostname, err := findHostname(ctr.Names)
+func getNodeInfo(ctx context.Context, apiClient *client.Client, ctr container.Summary) (hostname string, info NodeAccessInfo, err error) {
+	hostname, err = findHostname(ctr.Names)
 	if err != nil {
 		return "", info, err
 	}
@@ -79,8 +82,24 @@ func getNodeInfo(ctx context.Context, apiClient *client.Client, ctr container.Su
 		return "", info, errNoCredentials
 	}
 
-	info = NodeAccessInfo{IP: ip, AccessKey: accessKey, SecretKey: secretKey}
+	creds := credentials.NewStaticCredentialsProvider(accessKey, secretKey, "")
+	// Since we have everything, we can make a cached s3Client now!
+	s3Client := newS3Client(ip, creds)
+
+	info = NodeAccessInfo{IP: ip, Node: hostname, Credentials: creds, Client: s3Client}
 	return hostname, info, nil
+}
+
+func newS3Client(ip netip.Addr, credentials aws.CredentialsProvider) *s3.Client {
+	config := aws.Config{
+		Region:      "us-east-1", // we just need a valid one
+		Credentials: credentials,
+	}
+	endpoint := aws.String("http://" + net.JoinHostPort(ip.String(), "9000"))
+	return s3.NewFromConfig(config, func(o *s3.Options) {
+		o.BaseEndpoint = endpoint
+		o.UsePathStyle = true
+	})
 }
 
 func scanNetwork(ctx context.Context) (NodeMap, error) {
