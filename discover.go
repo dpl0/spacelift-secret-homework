@@ -35,7 +35,7 @@ func findHostname(names []string) (string, error) {
 	return "", errNoHostname
 }
 
-func getNodeInfo(ctx context.Context, apiClient *client.Client, ctr container.Summary) (hostname string, info NodeAccessInfo, err error) {
+func getNodeInfo(ctx context.Context, apiClient client.APIClient, ctr container.Summary) (hostname string, info NodeAccessInfo, err error) {
 	hostname, err = findHostname(ctr.Names)
 	if err != nil {
 		return "", info, err
@@ -102,17 +102,12 @@ func newS3Client(ip netip.Addr, credentials aws.CredentialsProvider) *s3.Client 
 	})
 }
 
-func scanNetwork(ctx context.Context) (NodeMap, error) {
+func scanNetwork(ctx context.Context, apiClient client.APIClient) (NodeMap, error) {
 	result := make(NodeMap)
 
-	apiClient, err := client.New(client.FromEnv)
-	if err != nil {
-		return nil, err
-	}
-	defer apiClient.Close()
-
 	containers, err := apiClient.ContainerList(ctx, client.ContainerListOptions{
-		Filters: client.Filters{}.Add("name", hostnamePrefix).Add("status", "running"),
+		All:     true,
+		Filters: client.Filters{}.Add("name", hostnamePrefix),
 	})
 	if err != nil {
 		return nil, err
@@ -138,9 +133,16 @@ func discover(ctx context.Context) (NodeMap, error) {
 	)
 
 	backoff := minBackoff
+	// Client reused through different scans.
+	apiClient, err := client.New(client.FromEnv)
+	if err != nil {
+		return nil, err
+	}
+	defer apiClient.Close()
+
 	for {
 		attemptCtx, cancel := context.WithTimeout(ctx, attemptTimeout)
-		hosts, err := scanNetwork(attemptCtx)
+		hosts, err := scanNetwork(attemptCtx, apiClient)
 		cancel() // not defered, in a loop it would only run on return
 
 		switch {
