@@ -2,3 +2,5 @@
 .direnv/
 .git/
 .jj/
+tmp/
+homework-object-storage
