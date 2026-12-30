@@ -39,6 +39,10 @@ services:
     networks:
       amazin-object-storage:
         ipv4_address: 169.253.0.5
+    depends_on:
+      - amazin-object-storage-node-1
+      - amazin-object-storage-node-2
+      - amazin-object-storage-node-3
     volumes:
       # OrbStack keeps its Docker socket in ~/.orbstack/run/docker.sock instead
       # of /var/run/docker.sock, so allow overriding the host path:
