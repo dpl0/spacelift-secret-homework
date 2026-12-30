@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"unicode"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -80,12 +81,32 @@ func isNotFound(err error) bool {
 	return false
 }
 
+// Checks for valid IDs:
+//   - ASCII
+//   - 32 characters maximum.
+//   - only alphanumeric ids
+func isValidID(id string) bool {
+	if len(id) == 0 || len(id) > 32 {
+		return false
+	}
+	for _, c := range id {
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return true
+}
+
 type gateway struct {
 	nodes NodeMap
 }
 
 func (g *gateway) get(w http.ResponseWriter, r *http.Request) {
 	object := r.PathValue("id")
+	if !isValidID(object) {
+		http.Error(w, "invalid object id", http.StatusBadRequest)
+		return
+	}
 
 	node, err := pickServer(object, g.nodes)
 	if err != nil {
@@ -118,6 +139,10 @@ func (g *gateway) get(w http.ResponseWriter, r *http.Request) {
 
 func (g *gateway) put(w http.ResponseWriter, r *http.Request) {
 	object := r.PathValue("id")
+	if !isValidID(object) {
+		http.Error(w, "invalid object id", http.StatusBadRequest)
+		return
+	}
 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
