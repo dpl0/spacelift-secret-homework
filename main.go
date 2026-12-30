@@ -23,7 +23,7 @@ type NodeAccessInfo struct {
 	Client      *s3.Client
 }
 
-// Maps host name with node access information.
+// NodeMap maps container name to its connection details.
 type NodeMap map[string]NodeAccessInfo
 
 func run() error {

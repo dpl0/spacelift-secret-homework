@@ -83,7 +83,7 @@ func getNodeInfo(ctx context.Context, apiClient client.APIClient, ctr container.
 	}
 
 	creds := credentials.NewStaticCredentialsProvider(accessKey, secretKey, "")
-	// Since we have everything, we can make a cached s3Client now!
+	// Build client now that we have everything we need.
 	s3Client := newS3Client(ip, creds)
 
 	info = NodeAccessInfo{IP: ip, Node: hostname, Credentials: creds, Client: s3Client}
@@ -112,7 +112,6 @@ func scanNetwork(ctx context.Context, apiClient client.APIClient) (NodeMap, erro
 		return nil, err
 	}
 
-	// Print each container's ID, status and the image it was created from.
 	for _, ctr := range containers.Items {
 		hostname, info, err := getNodeInfo(ctx, apiClient, ctr)
 		if err != nil {
@@ -142,7 +141,7 @@ func discover(ctx context.Context) (NodeMap, error) {
 	for {
 		attemptCtx, cancel := context.WithTimeout(ctx, attemptTimeout)
 		hosts, err := scanNetwork(attemptCtx, apiClient)
-		cancel() // not defered, in a loop it would only run on return
+		cancel() // not deferred, in a loop it would only run on return
 
 		switch {
 		case err == nil && len(hosts) > 0:

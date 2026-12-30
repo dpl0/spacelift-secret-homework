@@ -18,7 +18,7 @@
         {
           default = pkgs.mkShell {
             packages = [
-              # Go toolchain (>= 1.24 as required by go.mod) and language server
+              # Go toolchain (>= 1.25 as required by go.mod) and language server
               pkgs.go
               pkgs.gopls
 

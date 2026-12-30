@@ -65,8 +65,12 @@ Unit tests cover ID validation, node selection, handler input checks, and discov
 ## Design notes & tradeoffs
 
 - **Routing:** rendezvous hashing (SHA-256 of node name + object ID, highest score wins). Stateless and deterministic, spreads objects across nodes, and remaps only ~1/N of keys if a node is added or removed. No data migration: objects on a removed node are not moved or replicated.
+- **No external state:** the gateway keeps nothing beyond RustFS and can be restarted freely.
 - **Discovery:** nodes, IPs and credentials are read from the Docker socket at startup. No configuration needed, but membership is fixed at startup — nodes going down or joining later are not handled.
 - **Startup:** blocks with exponential backoff until nodes are discoverable and the `objects` bucket exists on every node. Avoids 502s from half-ready nodes, but the gateway serves nothing until all nodes are ready.
-- **PUT bodies:** read fully into memory before upload; GET is streamed. Simple, but large uploads are memory-bound.
 - **Semantics:** PUT overwrites existing objects; invalid IDs return 400, missing objects 404, upstream failures 502. No replication or extra durability.
-- **No external state:** the gateway keeps nothing beyond RustFS and can be restarted freely.
+- **PUT bodies:** read fully into memory before upload; GET is streamed. Simple, but large uploads are memory-bound.
+- **Failure modes:**
+  - A frozen node blocks requests indefinitely (no upstream timeout).
+  - A node dying mid-GET can return a 200 with a truncated body.
+  - Stopping the gateway mid-request cuts off in-flight requests.
