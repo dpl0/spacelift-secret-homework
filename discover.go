@@ -106,7 +106,6 @@ func scanNetwork(ctx context.Context, apiClient client.APIClient) (NodeMap, erro
 	result := make(NodeMap)
 
 	containers, err := apiClient.ContainerList(ctx, client.ContainerListOptions{
-		All:     true,
 		Filters: client.Filters{}.Add("name", hostnamePrefix),
 	})
 	if err != nil {
