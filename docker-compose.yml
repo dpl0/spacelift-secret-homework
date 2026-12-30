@@ -10,6 +10,12 @@ services:
       # Same for the environment variables, use the local docker socket to read it.
       - RUSTFS_ACCESS_KEY=ring
       - RUSTFS_SECRET_KEY=treepotato
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
 
   amazin-object-storage-node-2:
     <<: *object-storage-node
@@ -40,9 +46,12 @@ services:
       amazin-object-storage:
         ipv4_address: 169.253.0.5
     depends_on:
-      - amazin-object-storage-node-1
-      - amazin-object-storage-node-2
-      - amazin-object-storage-node-3
+      amazin-object-storage-node-1:
+        condition: service_healthy
+      amazin-object-storage-node-2:
+        condition: service_healthy
+      amazin-object-storage-node-3:
+        condition: service_healthy
     volumes:
       # OrbStack keeps its Docker socket in ~/.orbstack/run/docker.sock instead
       # of /var/run/docker.sock, so allow overriding the host path:
