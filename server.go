@@ -136,18 +136,32 @@ type gateway struct {
 	nodes NodeMap
 }
 
+func logRequest(r *http.Request, object, node string, status int, start time.Time, err error) {
+	elapsed := time.Since(start).Round(time.Millisecond)
+	if err != nil {
+		log.Printf("%s %s node=%s status=%d request_bytes=%d duration=%s error=%v", r.Method, object, node, status, r.ContentLength, elapsed, err)
+		return
+	}
+	log.Printf("%s %s node=%s status=%d request_bytes=%d duration=%s", r.Method, object, node, status, r.ContentLength, elapsed)
+}
+
 func (g *gateway) get(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	nodeName := "-"
 	object := r.PathValue("id")
 	if !isValidID(object) {
 		http.Error(w, "invalid object id", http.StatusBadRequest)
+		logRequest(r, object, nodeName, http.StatusBadRequest, start, nil)
 		return
 	}
 
 	node, err := pickServer(object, g.nodes)
 	if err != nil {
 		http.Error(w, "no storage nodes available", http.StatusServiceUnavailable)
+		logRequest(r, object, nodeName, http.StatusServiceUnavailable, start, err)
 		return
 	}
+	nodeName = node.Node
 
 	out, err := node.Client.GetObject(r.Context(), &s3.GetObjectInput{
 		Bucket: aws.String(bucketName),
@@ -156,10 +170,11 @@ func (g *gateway) get(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if isNotFound(err) {
 			http.NotFound(w, r)
+			logRequest(r, object, nodeName, http.StatusNotFound, start, nil)
 			return
 		}
-		log.Printf("get %s: %v", object, err)
 		http.Error(w, "failed to fetch object", http.StatusBadGateway)
+		logRequest(r, object, nodeName, http.StatusBadGateway, start, err)
 		return
 	}
 	defer out.Body.Close()
@@ -167,29 +182,34 @@ func (g *gateway) get(w http.ResponseWriter, r *http.Request) {
 	if out.ContentType != nil {
 		w.Header().Set("Content-Type", *out.ContentType)
 	}
-	if _, err := io.Copy(w, out.Body); err != nil {
-		log.Printf("streaming %s: %v", object, err)
-	}
+	_, copyErr := io.Copy(w, out.Body)
+	logRequest(r, object, nodeName, http.StatusOK, start, copyErr)
 }
 
 func (g *gateway) put(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	nodeName := "-"
 	object := r.PathValue("id")
 	if !isValidID(object) {
 		http.Error(w, "invalid object id", http.StatusBadRequest)
+		logRequest(r, object, nodeName, http.StatusBadRequest, start, nil)
 		return
 	}
 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "failed to read body", http.StatusBadRequest)
+		logRequest(r, object, nodeName, http.StatusBadRequest, start, err)
 		return
 	}
 
 	node, err := pickServer(object, g.nodes)
 	if err != nil {
 		http.Error(w, "no storage nodes available", http.StatusServiceUnavailable)
+		logRequest(r, object, nodeName, http.StatusServiceUnavailable, start, err)
 		return
 	}
+	nodeName = node.Node
 
 	_, err = node.Client.PutObject(r.Context(), &s3.PutObjectInput{
 		Bucket:        aws.String(bucketName),
@@ -198,10 +218,11 @@ func (g *gateway) put(w http.ResponseWriter, r *http.Request) {
 		ContentLength: aws.Int64(int64(len(body))),
 	})
 	if err != nil {
-		log.Printf("put %s: %v", object, err)
 		http.Error(w, "failed to store object", http.StatusBadGateway)
+		logRequest(r, object, nodeName, http.StatusBadGateway, start, err)
 		return
 	}
 
 	w.WriteHeader(http.StatusOK)
+	logRequest(r, object, nodeName, http.StatusOK, start, nil)
 }
