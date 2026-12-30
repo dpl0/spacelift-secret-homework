@@ -40,7 +40,9 @@ func run() error {
 	}
 
 	g := &gateway{nodes: hosts}
-	ensureBucket(ctx, hosts)
+	if err := ensureBucket(ctx, hosts); err != nil {
+		return fmt.Errorf("creating buckets: %w", err)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /object/{id}", g.get)

@@ -9,7 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"unicode"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -42,22 +42,57 @@ func pickServer(object string, nodes NodeMap) (NodeAccessInfo, error) {
 	return nodes[winner], nil
 }
 
-func ensureBucket(ctx context.Context, nodes NodeMap) {
+// Makes sure every rustfs instance has a `bucketName` bucket to store objects.
+func ensureBucket(ctx context.Context, nodes NodeMap) error {
+	const (
+		bucketMinBackoff = 500 * time.Millisecond
+		bucketMaxBackoff = 5 * time.Second
+	)
+
+	pending := make(NodeMap, len(nodes))
 	for name, node := range nodes {
-		_, err := node.Client.HeadBucket(ctx, &s3.HeadBucketInput{
-			Bucket: aws.String(bucketName),
-		})
-		if err == nil {
-			continue
+		pending[name] = node
+	}
+
+	backoff := bucketMinBackoff
+	failed := make(map[string]bool)
+
+	for len(pending) > 0 {
+		for name, node := range pending {
+			_, err := node.Client.HeadBucket(ctx, &s3.HeadBucketInput{
+				Bucket: aws.String(bucketName),
+			})
+			if err != nil {
+				_, err = node.Client.CreateBucket(ctx, &s3.CreateBucketInput{
+					Bucket: aws.String(bucketName),
+				})
+			}
+			if err == nil || isBucketExists(err) {
+				log.Printf("bucket ready on %s", name)
+				delete(pending, name)
+				delete(failed, name)
+				continue
+			}
+			if !failed[name] {
+				log.Printf("creating bucket on %s: %v (retrying)", name, err)
+				failed[name] = true
+			}
 		}
 
-		_, err = node.Client.CreateBucket(ctx, &s3.CreateBucketInput{
-			Bucket: aws.String(bucketName),
-		})
-		if err != nil && !isBucketExists(err) {
-			log.Printf("creating bucket on %s: %v", name, err)
+		if len(pending) == 0 {
+			break
 		}
+
+		timer := time.NewTimer(backoff)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+		backoff = min(backoff*2, bucketMaxBackoff)
 	}
+	return nil
 }
 
 func isBucketExists(err error) bool {
